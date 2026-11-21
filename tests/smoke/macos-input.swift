@@ -30,7 +30,7 @@ let modifiers: [String: Modifier] = [
 
 let source = CGEventSource(stateID: .hidSystemState)
 
-func pause() {
+func settle() {
   usleep(40_000)
 }
 
@@ -41,7 +41,7 @@ func post(_ event: CGEvent?, flags: UInt64) {
   }
   event.flags = CGEventFlags(rawValue: flags)
   event.post(tap: .cghidEventTap)
-  pause()
+  settle()
 }
 
 func parseModifiers(_ names: ArraySlice<String>) -> [Modifier] {

@@ -24,7 +24,7 @@ jobs:
         # Apple Silicon on every push; Intel too for tags and manual runs.
         arch: ${{ fromJSON((startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch') && '["arm64","x86_64"]' || '["arm64"]') }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Choose version and CEF platform
         id: config
@@ -42,7 +42,7 @@ jobs:
           echo "cef_platform=$cef_platform" >> "$GITHUB_OUTPUT"
 
       - name: Cache CEF
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: cef
           key: cef-${{ steps.config.outputs.cef_platform }}-${{ hashFiles('cef-version.env') }}
@@ -74,27 +74,28 @@ jobs:
           scripts/make-dmg.sh build/Release/Tuna.app "${{ steps.cef.outputs.root }}"
           "Tuna-${{ steps.config.outputs.version }}-${{ matrix.arch }}.dmg"
 
-      - uses: actions/upload-artifact@v4
+      # Uploaded as the bare .dmg (no zip); the artifact is named after the file.
+      - uses: actions/upload-artifact@v7
         with:
-          name: Tuna-${{ matrix.arch }}
-          path: Tuna-*.dmg
+          path: Tuna-${{ steps.config.outputs.version }}-${{ matrix.arch }}.dmg
+          archive: false
           if-no-files-found: error
-          compression-level: 0
 
   smoke-test:
     name: Smoke test (arm64)
     needs: build
     runs-on: macos-15
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: 22
 
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
-          name: Tuna-arm64
+          pattern: Tuna-*-arm64.dmg
+          merge-multiple: true
 
       - name: Install Tuna.app from the DMG
         run: |
@@ -114,7 +115,7 @@ jobs:
       - name: Run the smoke test
         run: node tests/smoke/smoke-test.mjs "$RUNNER_TEMP/Tuna.app" "$RUNNER_TEMP/macos-input" smoke-output
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: smoke-test-output
@@ -128,9 +129,9 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           pattern: Tuna-*
           merge-multiple: true
