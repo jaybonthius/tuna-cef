@@ -17,7 +17,7 @@ jobs:
           cef=cef_binary_158.0.3+g8c29be2+chromium-158.0.8127.18_macosarm64_minimal
           curl -fsSL "https://cef-builds.spotifycdn.com/${cef//+/%2B}.tar.bz2" | tar xj
           cmake -S . -B build -DCEF_ROOT="$PWD/$cef" -DPROJECT_ARCH=arm64 -DCMAKE_BUILD_TYPE=Release
-          cmake --build build -j
+          cmake --build build -j "$(sysctl -n hw.ncpu)"
           codesign --force --deep --sign - build/Release/Tuna.app
           mkdir dmg && mv build/Release/Tuna.app dmg/ && ln -s /Applications dmg/
           cp "$cef/LICENSE.txt" dmg/CEF-LICENSE.txt && cp "$cef/CREDITS.html" dmg/Chromium-CREDITS.html
