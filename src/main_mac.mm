@@ -699,6 +699,10 @@ int main(int argc, char* argv[]) {
     CefString(&settings.cache_path) =
         [data_dir stringByAppendingPathComponent:@"Default"].UTF8String;
     settings.persist_session_cookies = true;
+    // Chromium encrypts cookies with a key kept in the login Keychain. Use a
+    // Tuna-specific item rather than the shared "Chromium Safe Storage".
+    CefString(&settings.keychain_service_name) = "Tuna Safe Storage";
+    CefString(&settings.keychain_account_name) = "Tuna";
 
     if (!CefInitialize(main_args, settings, nullptr, nullptr)) {
       return CefGetExitCode();

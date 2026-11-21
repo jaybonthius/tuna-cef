@@ -115,7 +115,8 @@ function launch(logName) {
   const log = fs.openSync(path.join(outDir, logName), "w");
   const child = spawn(
     path.join(appPath, "Contents/MacOS/Tuna"),
-    [`--remote-debugging-port=${DEBUG_PORT}`, "--remote-allow-origins=*", "--use-mock-keychain"],
+    // No --use-mock-keychain: exercise the real login Keychain path users get.
+    [`--remote-debugging-port=${DEBUG_PORT}`, "--remote-allow-origins=*"],
     { stdio: ["ignore", log, log] },
   );
   child.exitPromise = new Promise((resolve) => child.on("exit", (code, signal) => resolve({ code, signal })));
@@ -341,6 +342,11 @@ async function main() {
   await key(KEY.q, "cmd");
   const exitedAgain = await Promise.race([app.exitPromise, sleep(30000).then(() => null)]);
   check("Command+Q quits cleanly again", exitedAgain && exitedAgain.code === 0, exitedAgain);
+  try {
+    info("Keychain item", execFileSync("security", ["find-generic-password", "-s", "Tuna Safe Storage"], { encoding: "utf8" }).split("\n").filter((line) => /svce|acct/.test(line)));
+  } catch (error) {
+    info("Keychain item", `not found: ${error.message.split("\n")[0]}`);
+  }
 }
 
 let failed = false;
