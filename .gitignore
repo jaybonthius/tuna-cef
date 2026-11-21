@@ -1,4 +1,2 @@
 build/
-cef/
-smoke-output/
-*.dmg
+cef_binary_*/
