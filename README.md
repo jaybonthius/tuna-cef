@@ -3,7 +3,7 @@
 A tiny macOS app that shows <https://tuna.tungo.org> in one window and nothing
 else: no title bar, no traffic-light buttons, no address bar, square corners.
 It is built on the [Chromium Embedded Framework](https://github.com/chromiumembedded/cef)
-(CEF) binary distribution with about 700 lines of Objective-C++.
+(CEF) binary distribution and about 1,000 lines of Objective-C++.
 
 ## Install
 
@@ -39,10 +39,16 @@ macOS 13 or newer is required.
 | Hide, minimize | **Tuna → Hide Tuna**, **Window → Minimize** (no shortcuts, see below) |
 
 The window remembers its position and size. Popups and links that would open a
-new tab open in your default browser. Cookies, localStorage and the cache are
+new tab open in your default browser. tuna.tungo.org resolves to a Tailscale
+address, so the Mac must be on the tailnet; otherwise the window stays blank
+until the connection times out and then shows an error page with a **Try
+again** link. Cookies, localStorage and the cache are
 kept in `~/Library/Application Support/tuna-cef`, so the Authelia login
 survives restarts (session cookies included). Delete that folder to log out
-and reset everything.
+and reset everything. Chromium encrypts the cookies with a key it keeps in your
+login Keychain as "Tuna Safe Storage"; because each build has a new ad-hoc
+signature, macOS may ask once after an update whether Tuna may use it. Click
+**Always Allow**; denying it leaves Tuna unable to read its saved login.
 
 ### Keys
 
