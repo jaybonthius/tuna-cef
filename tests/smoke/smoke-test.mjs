@@ -207,6 +207,7 @@ async function main() {
   ({ cdp } = await connectToPage());
   const tunaLoaded = await waitFor(`document.readyState === "complete" && location.protocol.startsWith("http") && location.href`, 30000);
   info("first page loaded (Tuna, or its Authelia login)", tunaLoaded);
+  info("first page state", await evaluate(`[location.href, document.title, document.readyState, document.body ? document.body.innerText.slice(0, 200) : ""]`));
   await sleep(1500);
   screenshot("01-tuna-page.png");
 

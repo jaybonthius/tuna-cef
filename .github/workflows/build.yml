@@ -112,6 +112,9 @@ jobs:
       - name: Build the input tool
         run: swiftc -O tests/smoke/macos-input.swift -o "$RUNNER_TEMP/macos-input"
 
+      - name: Check that the runner can reach Tuna
+        run: curl -sS -o /dev/null --max-time 20 -w '%{http_code} %{redirect_url} %{time_total}s\n' https://tuna.tungo.org || true
+
       - name: Run the smoke test
         run: node tests/smoke/smoke-test.mjs "$RUNNER_TEMP/Tuna.app" "$RUNNER_TEMP/macos-input" smoke-output
 
