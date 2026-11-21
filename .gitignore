@@ -1,0 +1,4 @@
+build/
+cef/
+smoke-output/
+*.dmg

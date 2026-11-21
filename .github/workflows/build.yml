@@ -1,0 +1,144 @@
+name: Build
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Build (${{ matrix.arch }})
+    runs-on: macos-15
+    strategy:
+      fail-fast: false
+      matrix:
+        # Apple Silicon on every push; Intel too for tags and manual runs.
+        arch: ${{ fromJSON((startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch') && '["arm64","x86_64"]' || '["arm64"]') }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Choose version and CEF platform
+        id: config
+        run: |
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
+            version="${GITHUB_REF_NAME#v}"
+          else
+            version="0.0.${GITHUB_RUN_NUMBER}"
+          fi
+          case "${{ matrix.arch }}" in
+            arm64) cef_platform=macosarm64 ;;
+            x86_64) cef_platform=macosx64 ;;
+          esac
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "cef_platform=$cef_platform" >> "$GITHUB_OUTPUT"
+
+      - name: Cache CEF
+        uses: actions/cache@v4
+        with:
+          path: cef
+          key: cef-${{ steps.config.outputs.cef_platform }}-${{ hashFiles('cef-version.env') }}
+
+      - name: Fetch CEF
+        id: cef
+        run: echo "root=$(scripts/fetch-cef.sh ${{ steps.config.outputs.cef_platform }} "$PWD/cef")" >> "$GITHUB_OUTPUT"
+
+      - name: Configure
+        run: >
+          cmake -S . -B build
+          -DCEF_ROOT="${{ steps.cef.outputs.root }}"
+          -DPROJECT_ARCH=${{ matrix.arch }}
+          -DCMAKE_BUILD_TYPE=Release
+          -DTUNA_VERSION=${{ steps.config.outputs.version }}
+
+      - name: Build
+        run: cmake --build build --config Release -j "$(sysctl -n hw.ncpu)"
+
+      - name: Inspect the app bundle
+        run: |
+          app=build/Release/Tuna.app
+          find "$app" -maxdepth 3 -not -path '*.lproj*' | sort
+          lipo -info "$app/Contents/MacOS/Tuna"
+          plutil -p "$app/Contents/Info.plist"
+
+      - name: Sign ad hoc and build the DMG
+        run: >
+          scripts/make-dmg.sh build/Release/Tuna.app "${{ steps.cef.outputs.root }}"
+          "Tuna-${{ steps.config.outputs.version }}-${{ matrix.arch }}.dmg"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Tuna-${{ matrix.arch }}
+          path: Tuna-*.dmg
+          if-no-files-found: error
+          compression-level: 0
+
+  smoke-test:
+    name: Smoke test (arm64)
+    needs: build
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: Tuna-arm64
+
+      - name: Install Tuna.app from the DMG
+        run: |
+          dmg=$(ls Tuna-*-arm64.dmg)
+          hdiutil attach "$dmg" -mountpoint /Volumes/Tuna -nobrowse
+          ls -la /Volumes/Tuna /Volumes/Tuna/Licenses
+          ditto /Volumes/Tuna/Tuna.app "$RUNNER_TEMP/Tuna.app"
+          hdiutil detach /Volumes/Tuna
+          codesign --verify --deep --strict --verbose=2 "$RUNNER_TEMP/Tuna.app"
+          codesign -dv "$RUNNER_TEMP/Tuna.app" 2>&1
+          # Expected to be rejected: the app is not signed with a Developer ID.
+          spctl --assess --type execute -vv "$RUNNER_TEMP/Tuna.app" 2>&1 || true
+
+      - name: Build the input tool
+        run: swiftc -O tests/smoke/macos-input.swift -o "$RUNNER_TEMP/macos-input"
+
+      - name: Run the smoke test
+        run: node tests/smoke/smoke-test.mjs "$RUNNER_TEMP/Tuna.app" "$RUNNER_TEMP/macos-input" smoke-output
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: smoke-test-output
+          path: smoke-output
+
+  release:
+    name: Publish release
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [build, smoke-test]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: Tuna-*
+          merge-multiple: true
+
+      - name: Create the GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" Tuna-*.dmg \
+            --title "Tuna $GITHUB_REF_NAME" \
+            --notes-file .github/release-notes.md
