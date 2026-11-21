@@ -76,7 +76,17 @@ static CefRefPtr<Client> g_client;
   [menu addItemWithTitle:@"Reload" action:@selector(reload:) keyEquivalent:@""];
   [menu addItemWithTitle:@"Zoom In" action:@selector(zoomIn:) keyEquivalent:@""];
   [menu addItemWithTitle:@"Zoom Out" action:@selector(zoomOut:) keyEquivalent:@""];
-  [bar addItemWithTitle:@"" action:nil keyEquivalent:@""];  // app menu slot
+  NSMenu* app = [[NSMenu alloc] initWithTitle:@"Tuna"];
+  [app addItemWithTitle:@"Quit Tuna" action:@selector(terminate:) keyEquivalent:@"q"];
+  NSMenu* edit = [[NSMenu alloc] initWithTitle:@"Edit"];
+  [edit addItemWithTitle:@"Undo" action:@selector(undo:) keyEquivalent:@"z"];
+  [edit addItemWithTitle:@"Redo" action:@selector(redo:) keyEquivalent:@"Z"];
+  [edit addItemWithTitle:@"Cut" action:@selector(cut:) keyEquivalent:@"x"];
+  [edit addItemWithTitle:@"Copy" action:@selector(copy:) keyEquivalent:@"c"];
+  [edit addItemWithTitle:@"Paste" action:@selector(paste:) keyEquivalent:@"v"];
+  [edit addItemWithTitle:@"Select All" action:@selector(selectAll:) keyEquivalent:@"a"];
+  [bar addItemWithTitle:@"" action:nil keyEquivalent:@""].submenu = app;
+  [bar addItemWithTitle:@"Edit" action:nil keyEquivalent:@""].submenu = edit;
   [bar addItemWithTitle:@"View" action:nil keyEquivalent:@""].submenu = menu;
   self.mainMenu = bar;
 
