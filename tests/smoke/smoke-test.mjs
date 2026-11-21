@@ -205,8 +205,8 @@ async function main() {
   // --- First launch -------------------------------------------------------
   app = launch("app-run-1.log");
   ({ cdp } = await connectToPage());
-  const tunaLoaded = await waitFor(`document.readyState === "complete" && location.href`, 30000);
-  info("first page loaded", tunaLoaded);
+  const tunaLoaded = await waitFor(`document.readyState === "complete" && location.protocol.startsWith("http") && location.href`, 30000);
+  info("first page loaded (Tuna, or its Authelia login)", tunaLoaded);
   await sleep(1500);
   screenshot("01-tuna-page.png");
 
@@ -258,13 +258,23 @@ async function main() {
   screenshot("02-keylog.png");
 
   // --- Moving and resizing ---------------------------------------------------
+  // The runner's screen is small, so shrink the window first to keep every
+  // drag clear of the screen edges and the Dock (macOS snaps windows to them).
   let before = windowBounds();
-  let cx = before.x + before.w / 2;
+  let cx = before.x + before.w * 0.75;
   let cy = before.y + before.h * 0.75;
-  input("drag", cx, cy, cx + 120, cy + 60, "ctrl", "cmd");
+  input("drag", cx, cy, cx - 200, cy - 150, "ctrl", "lopt", "cmd");
   await sleep(500);
   let after = windowBounds();
-  check("Control+Command+drag moves the window", near(after.x - before.x, 120) && near(after.y - before.y, 60) && near(after.w, before.w) && near(after.h, before.h), { before, after });
+  check("Control+Option+Command+drag resizes from the nearest corner", near(after.w - before.w, -200) && near(after.h - before.h, -150) && near(after.x, before.x) && near(after.y, before.y), { before, after });
+
+  before = after;
+  cx = before.x + before.w / 2;
+  cy = before.y + before.h / 2;
+  input("drag", cx, cy, cx + 40, cy + 30, "ctrl", "cmd");
+  await sleep(500);
+  after = windowBounds();
+  check("Control+Command+drag moves the window", near(after.x - before.x, 40) && near(after.y - before.y, 30) && near(after.w, before.w) && near(after.h, before.h), { before, after });
 
   before = after;
   input("drag", before.x + before.w - 2, before.y + before.h / 2, before.x + before.w - 2 + 80, before.y + before.h / 2);
@@ -283,14 +293,6 @@ async function main() {
   await sleep(500);
   after = windowBounds();
   check("dragging the top-left corner resizes", near(after.x - before.x, -40) && near(after.y - before.y, -30) && near(after.w - before.w, 40) && near(after.h - before.h, 30), { before, after });
-
-  before = after;
-  cx = before.x + before.w * 0.75;
-  cy = before.y + before.h * 0.75;
-  input("drag", cx, cy, cx - 100, cy - 50, "ctrl", "lopt", "cmd");
-  await sleep(500);
-  after = windowBounds();
-  check("Control+Option+Command+drag resizes from the nearest corner", near(after.w - before.w, -100) && near(after.h - before.h, -50) && near(after.x, before.x) && near(after.y, before.y), { before, after });
   screenshot("03-after-move-resize.png");
 
   // --- Full screen -----------------------------------------------------------
@@ -330,6 +332,11 @@ async function main() {
   check("session cookie survives relaunch", cookies.includes("tuna_session=1"), cookies);
   check("localStorage survives relaunch", (await evaluate(`localStorage.getItem("tuna_local")`)) === "1");
   cdp.close();
+  // Launched from a shell rather than Finder, the app is not activated, so
+  // bring it to the front the way a user would: click it.
+  info("frontmost app after relaunch (Tuna is " + app.pid + ")", input("frontmost"));
+  input("click", restoredFrame.x + restoredFrame.w / 2, restoredFrame.y + restoredFrame.h / 2);
+  await sleep(500);
   await key(KEY.q, "cmd");
   const exitedAgain = await Promise.race([app.exitPromise, sleep(30000).then(() => null)]);
   check("Command+Q quits cleanly again", exitedAgain && exitedAgain.code === 0, exitedAgain);
