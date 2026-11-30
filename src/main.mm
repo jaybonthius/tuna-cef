@@ -35,7 +35,38 @@ class Client : public CefClient, public CefLifeSpanHandler {
 
 static CefRefPtr<Client> g_client;
 
-@interface App : NSApplication <CefAppProtocol, NSWindowDelegate> {
+static NSString* const kInstances = @"instances";
+static NSString* const kCurrent = @"current";
+
+static NSArray<NSString*>* Instances() {
+  return [NSUserDefaults.standardUserDefaults stringArrayForKey:kInstances] ?: @[];
+}
+
+static NSString* AskToAddInstance() {
+  NSAlert* alert = [[NSAlert alloc] init];
+  alert.messageText = @"Add Instance";
+  alert.informativeText = @"URL of a Tuna instance:";
+  [alert addButtonWithTitle:@"Open"];
+  [alert addButtonWithTitle:@"Cancel"];
+  NSTextField* field = [[NSTextField alloc] initWithFrame:NSMakeRect(0, 0, 300, 24)];
+  field.placeholderString = @"https://tuna.example.org";
+  alert.accessoryView = field;
+  alert.window.initialFirstResponder = field;
+  if ([alert runModal] != NSAlertFirstButtonReturn) return nil;
+  NSString* url = [field.stringValue
+      stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceCharacterSet];
+  if (url.length == 0) return nil;
+  if (![url containsString:@"://"]) url = [@"https://" stringByAppendingString:url];
+  NSUserDefaults* defaults = NSUserDefaults.standardUserDefaults;
+  NSArray* list = Instances();
+  if (![list containsObject:url]) {
+    [defaults setObject:[list arrayByAddingObject:url] forKey:kInstances];
+  }
+  [defaults setObject:url forKey:kCurrent];
+  return url;
+}
+
+@interface App : NSApplication <CefAppProtocol, NSWindowDelegate, NSMenuDelegate> {
   BOOL handlingSendEvent_;
 }
 @end
@@ -70,6 +101,49 @@ static CefRefPtr<Client> g_client;
   auto host = g_client->browser_->GetHost();
   host->SetZoomLevel(host->GetZoomLevel() - 0.5);
 }
+- (void)openInstance:(NSString*)url {
+  NSUserDefaults* defaults = NSUserDefaults.standardUserDefaults;
+  if (url) {
+    [defaults setObject:url forKey:kCurrent];
+  } else {
+    [defaults removeObjectForKey:kCurrent];
+  }
+  if (g_client->browser_) {
+    g_client->browser_->GetMainFrame()->LoadURL((url ?: @"about:blank").UTF8String);
+  }
+}
+- (void)switchInstance:(NSMenuItem*)item {
+  [self openInstance:item.representedObject];
+}
+- (void)addInstance:(id)sender {
+  NSString* url = AskToAddInstance();
+  if (url) [self openInstance:url];
+}
+- (void)removeInstance:(id)sender {
+  NSUserDefaults* defaults = NSUserDefaults.standardUserDefaults;
+  NSMutableArray* list = [Instances() mutableCopy];
+  [list removeObject:[defaults stringForKey:kCurrent]];
+  [defaults setObject:list forKey:kInstances];
+  [self openInstance:list.firstObject];
+}
+- (void)menuNeedsUpdate:(NSMenu*)menu {
+  [menu removeAllItems];
+  NSString* current = [NSUserDefaults.standardUserDefaults stringForKey:kCurrent];
+  for (NSString* url in Instances()) {
+    NSMenuItem* item = [menu addItemWithTitle:url
+                                       action:@selector(switchInstance:)
+                                keyEquivalent:@""];
+    item.representedObject = url;
+    item.state = [url isEqualToString:current] ? NSControlStateValueOn : NSControlStateValueOff;
+  }
+  if (menu.numberOfItems) [menu addItem:NSMenuItem.separatorItem];
+  [menu addItemWithTitle:@"Add Instance…" action:@selector(addInstance:) keyEquivalent:@""];
+  if (current) {
+    [menu addItemWithTitle:@"Remove Current Instance"
+                    action:@selector(removeInstance:)
+             keyEquivalent:@""];
+  }
+}
 - (void)start {
   NSMenu* bar = [[NSMenu alloc] init];
   NSMenu* menu = [[NSMenu alloc] initWithTitle:@"View"];
@@ -88,7 +162,13 @@ static CefRefPtr<Client> g_client;
   [bar addItemWithTitle:@"" action:nil keyEquivalent:@""].submenu = app;
   [bar addItemWithTitle:@"Edit" action:nil keyEquivalent:@""].submenu = edit;
   [bar addItemWithTitle:@"View" action:nil keyEquivalent:@""].submenu = menu;
+  NSMenu* instances = [[NSMenu alloc] initWithTitle:@"Instances"];
+  instances.delegate = self;
+  [bar addItemWithTitle:@"Instances" action:nil keyEquivalent:@""].submenu = instances;
   self.mainMenu = bar;
+
+  NSString* url = [NSUserDefaults.standardUserDefaults stringForKey:kCurrent]
+                      ?: AskToAddInstance();
 
   g_window = [[NSWindow alloc]
       initWithContentRect:NSMakeRect(0, 0, 1200, 800)
@@ -114,7 +194,7 @@ static CefRefPtr<Client> g_client;
                   CefRect(0, 0, view.bounds.size.width, view.bounds.size.height));
   info.runtime_style = CEF_RUNTIME_STYLE_ALLOY;
   g_client = new Client();
-  CefBrowserHost::CreateBrowser(info, g_client, "https://tuna.tungo.org",
+  CefBrowserHost::CreateBrowser(info, g_client, (url ?: @"about:blank").UTF8String,
                                 CefBrowserSettings(), nullptr, nullptr);
   [g_window makeKeyAndOrderFront:nil];
 }
