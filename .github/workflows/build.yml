@@ -22,7 +22,8 @@ jobs:
           mkdir dmg && mv build/Release/Tuna.app dmg/ && ln -s /Applications dmg/
           cp "$cef/LICENSE.txt" dmg/CEF-LICENSE.txt && cp "$cef/CREDITS.html" dmg/Chromium-CREDITS.html
           hdiutil create -volname Tuna -srcfolder dmg -format UDZO Tuna.dmg
-      - uses: actions/upload-artifact@v7
+      - if: ${{ !startsWith(github.ref, 'refs/tags/') }}
+        uses: actions/upload-artifact@v7
         with:
           path: Tuna.dmg
           archive: false
