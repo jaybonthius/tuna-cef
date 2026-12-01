@@ -12,6 +12,8 @@
 	<string>APPL</string>
 	<key>NSPrincipalClass</key>
 	<string>App</string>
+	<key>NSBluetoothAlwaysUsageDescription</key>
+	<string>Sign in with a passkey from a nearby phone.</string>
 	<key>LSUIElement</key>
 	<${UI_ELEMENT}/>
 </dict>
