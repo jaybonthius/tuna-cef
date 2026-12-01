@@ -42,30 +42,6 @@ static NSArray<NSString*>* Instances() {
   return [NSUserDefaults.standardUserDefaults stringArrayForKey:kInstances] ?: @[];
 }
 
-static NSString* AskToAddInstance() {
-  NSAlert* alert = [[NSAlert alloc] init];
-  alert.messageText = @"Add Instance";
-  alert.informativeText = @"URL of a Tuna instance:";
-  [alert addButtonWithTitle:@"Open"];
-  [alert addButtonWithTitle:@"Cancel"];
-  NSTextField* field = [[NSTextField alloc] initWithFrame:NSMakeRect(0, 0, 300, 24)];
-  field.placeholderString = @"https://tuna.example.org";
-  alert.accessoryView = field;
-  alert.window.initialFirstResponder = field;
-  if ([alert runModal] != NSAlertFirstButtonReturn) return nil;
-  NSString* url = [field.stringValue
-      stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceCharacterSet];
-  if (url.length == 0) return nil;
-  if (![url containsString:@"://"]) url = [@"https://" stringByAppendingString:url];
-  NSUserDefaults* defaults = NSUserDefaults.standardUserDefaults;
-  NSArray* list = Instances();
-  if (![list containsObject:url]) {
-    [defaults setObject:[list arrayByAddingObject:url] forKey:kInstances];
-  }
-  [defaults setObject:url forKey:kCurrent];
-  return url;
-}
-
 @interface App : NSApplication <CefAppProtocol, NSWindowDelegate, NSMenuDelegate> {
   BOOL handlingSendEvent_;
 }
@@ -116,8 +92,32 @@ static NSString* AskToAddInstance() {
   [self openInstance:item.representedObject];
 }
 - (void)addInstance:(id)sender {
-  NSString* url = AskToAddInstance();
-  if (url) [self openInstance:url];
+  NSAlert* alert = [[NSAlert alloc] init];
+  alert.messageText = @"Add Instance";
+  alert.informativeText = @"URL of a Tuna instance:";
+  [alert addButtonWithTitle:@"Open"];
+  [alert addButtonWithTitle:@"Cancel"];
+  NSTextField* field = [[NSTextField alloc] initWithFrame:NSMakeRect(0, 0, 300, 24)];
+  field.placeholderString = @"https://tuna.example.org";
+  alert.accessoryView = field;
+  alert.window.initialFirstResponder = field;
+  [alert beginSheetModalForWindow:g_window
+                completionHandler:^(NSModalResponse response) {
+                  if (response != NSAlertFirstButtonReturn) return;
+                  NSString* url = [field.stringValue
+                      stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceCharacterSet];
+                  if (url.length == 0) return;
+                  if (![url containsString:@"://"]) {
+                    url = [@"https://" stringByAppendingString:url];
+                  }
+                  NSArray* list = Instances();
+                  if (![list containsObject:url]) {
+                    [NSUserDefaults.standardUserDefaults
+                        setObject:[list arrayByAddingObject:url]
+                           forKey:kInstances];
+                  }
+                  [self openInstance:url];
+                }];
 }
 - (void)removeInstance:(id)sender {
   NSUserDefaults* defaults = NSUserDefaults.standardUserDefaults;
@@ -167,9 +167,6 @@ static NSString* AskToAddInstance() {
   [bar addItemWithTitle:@"Instances" action:nil keyEquivalent:@""].submenu = instances;
   self.mainMenu = bar;
 
-  NSString* url = [NSUserDefaults.standardUserDefaults stringForKey:kCurrent]
-                      ?: AskToAddInstance();
-
   g_window = [[NSWindow alloc]
       initWithContentRect:NSMakeRect(0, 0, 1200, 800)
                 styleMask:NSWindowStyleMaskTitled | NSWindowStyleMaskClosable |
@@ -194,9 +191,11 @@ static NSString* AskToAddInstance() {
                   CefRect(0, 0, view.bounds.size.width, view.bounds.size.height));
   info.runtime_style = CEF_RUNTIME_STYLE_ALLOY;
   g_client = new Client();
+  NSString* url = [NSUserDefaults.standardUserDefaults stringForKey:kCurrent];
   CefBrowserHost::CreateBrowser(info, g_client, (url ?: @"about:blank").UTF8String,
                                 CefBrowserSettings(), nullptr, nullptr);
   [g_window makeKeyAndOrderFront:nil];
+  if (!url) [self addInstance:nil];
 }
 @end
 
